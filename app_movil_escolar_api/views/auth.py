@@ -1,74 +1,83 @@
-from django.db.models import *
-from app_movil_escolar_api.serializers import *
-from app_movil_escolar_api.models import *
-from rest_framework import permissions
-from rest_framework import generics
+import secrets
+from django.contrib.auth.hashers import check_password
 from rest_framework import status
-from rest_framework.authtoken.views import ObtainAuthToken
-from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-class CustomAuthToken(ObtainAuthToken):
+from app_movil_escolar_api.models import Usuario
+from app_movil_escolar_api.serializers import UsuarioPerfilSerializer
+
+
+# Almacén en memoria de sesiones activas: { token: usuario_id }
+# Para producción real se recomienda guardar el token en base de datos.
+_sesiones_activas: dict[str, int] = {}
+
+
+class LoginView(APIView):
+    """
+    POST /login/
+    Body: { "correo_electronico": "...", "contrasena": "..." }
+    Devuelve: datos del usuario + token de sesión
+    """
 
     def post(self, request, *args, **kwargs):
-        serializer = self.serializer_class(data=request.data,
-                                        context={'request': request})
+        correo    = request.data.get("correo_electronico", "").strip()
+        contrasena = request.data.get("contrasena", "")
 
-        serializer.is_valid(raise_exception=True)
-        user = serializer.validated_data['user']
-        if user.is_active:
-            # Obtener perfil y roles del usuario
-            roles = user.groups.all()
-            role_names = []
-            # Verifico si el usuario tiene un perfil asociado
-            for role in roles:
-                role_names.append(role.name)
+        if not correo or not contrasena:
+            return Response(
+                {"detail": "Correo y contraseña son requeridos."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-            #Si solo es un rol especifico asignamos el elemento 0
-            role_names = role_names[0]
-            
-            #Esta función genera la clave dinámica (token) para iniciar sesión
-            token, created = Token.objects.get_or_create(user=user)
-            
-            #Verificar que tipo de usuario quiere iniciar sesión
-            
-            if role_names == 'alumno':
-                alumno = Alumnos.objects.filter(user=user).first()
-                alumno = AlumnoSerializer(alumno).data
-                alumno["token"] = token.key
-                alumno["rol"] = "alumno"
-                return Response(alumno,200)
-            if role_names == 'maestro':
-                maestro = Maestros.objects.filter(user=user).first()
-                maestro = MaestroSerializer(maestro).data
-                maestro["token"] = token.key
-                maestro["rol"] = "maestro"
-                return Response(maestro,200)
-            if role_names == 'administrador':
-                user = UserSerializer(user, many=False).data
-                user['token'] = token.key
-                user["rol"] = "administrador"
-                return Response(user,200)
-            else:
-                return Response({"details":"Forbidden"},403)
-                pass
-            
-        return Response({}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            usuario = Usuario.objects.get(correo_electronico=correo)
+        except Usuario.DoesNotExist:
+            return Response(
+                {"detail": "Credenciales inválidas."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
 
-class Logout(generics.GenericAPIView):
+        if not check_password(contrasena, usuario.contrasena):
+            return Response(
+                {"detail": "Credenciales inválidas."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
 
-    permission_classes = (permissions.IsAuthenticated,)
+        # Generar token seguro
+        token = secrets.token_hex(32)
+        _sesiones_activas[token] = usuario.id
 
-    def get(self, request, *args, **kwargs):
-
-        print("logout")
-        user = request.user
-        print(str(user))
-        if user.is_active:
-            token = Token.objects.get(user=user)
-            token.delete()
-
-            return Response({'logout':True})
+        perfil = UsuarioPerfilSerializer(usuario).data
+        return Response(
+            {"token": token, "usuario": perfil},
+            status=status.HTTP_200_OK,
+        )
 
 
-        return Response({'logout': False})
+class LogoutView(APIView):
+    """
+    POST /logout/
+    Header: Authorization: Bearer <token>
+    Invalida el token de sesión.
+    """
+
+    def post(self, request, *args, **kwargs):
+        auth_header = request.headers.get("Authorization", "")
+
+        if not auth_header.startswith("Bearer "):
+            return Response(
+                {"detail": "Token no proporcionado."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        token = auth_header.split(" ", 1)[1]
+
+        if token in _sesiones_activas:
+            del _sesiones_activas[token]
+            return Response({"logout": True}, status=status.HTTP_200_OK)
+
+        return Response(
+            {"detail": "Token inválido o ya expirado."},
+            status=status.HTTP_401_UNAUTHORIZED,
+        )

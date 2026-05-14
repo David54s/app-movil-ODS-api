@@ -1,13 +1,10 @@
 from django.contrib import admin
-from django.utils.html import format_html
-from app_movil_escolar_api.models import *
+from app_movil_escolar_api.models import Usuario
 
 
-@admin.register(Administradores)
-@admin.register(Alumnos)
-@admin.register(Maestros)
-
-class ProfilesAdmin(admin.ModelAdmin):
-    list_display = ("id", "user", "creation", "update")
-    search_fields = ("user__username", "user__email", "user__first_name", "user__last_name")
-
+@admin.register(Usuario)
+class UsuarioAdmin(admin.ModelAdmin):
+    list_display  = ("id", "nombre_completo", "correo_electronico",
+                     "terminos_condiciones", "fecha_registro")
+    search_fields = ("nombre_completo", "correo_electronico")
+    readonly_fields = ("contrasena", "fecha_registro")

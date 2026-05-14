@@ -35,7 +35,7 @@ MIDDLEWARE = [
 
 # Configuración de CORS: define orígenes permitidos y quita CORS_ORIGIN_ALLOW_ALL
 CORS_ALLOWED_ORIGINS = [
-    'http://localhost:4200',
+    'http://localhost:5173',
 ]
 CORS_ALLOW_CREDENTIALS = True
 

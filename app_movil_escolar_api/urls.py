@@ -1,37 +1,40 @@
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path
 from django.conf import settings
 from django.conf.urls.static import static
-from .views.bootstrap import VersionView
-from app_movil_escolar_api.views import bootstrap
-from app_movil_escolar_api.views import users
-from app_movil_escolar_api.views import alumnos
-from app_movil_escolar_api.views import maestros
-from app_movil_escolar_api.views import auth
-# from sistema_escolar_api.views import alumnos
-# from sistema_escolar_api.views import maestros
+
+from app_movil_escolar_api.views.users      import RegistroView
+from app_movil_escolar_api.views.auth       import LoginView, LogoutView
+from app_movil_escolar_api.views.fotos      import FotografiaListCreateView, FotografiaDetailView
+from app_movil_escolar_api.views.fotos_mapa import FotografiasMapaView      # ← nuevo
+from app_movil_escolar_api.views.especies   import EspeciesMapaListView
+from app_movil_escolar_api.views.ranking    import RankingColaboradoresView
 
 urlpatterns = [
-    #Create Admin
-        path('admin/', users.AdminView.as_view()),
-    #Admin Data
-        path('lista-admins/', users.AdminAll.as_view()),
-    #Edit Admin
-        #path('admins-edit/', users.AdminsViewEdit.as_view())
-    #Create Alumno
-        path('alumnos/', alumnos.AlumnosView.as_view()),
-    #Alumno Data
-        path('lista-alumnos/', alumnos.AlumnosAll.as_view()),
-    #Create Maestro
-        path('maestros/', maestros.MaestrosView.as_view()),
-    #Maestro Data
-        path('lista-maestros/', maestros.MaestrosAll.as_view()),
-    #Total Users
-        path('total-usuarios/', users.TotalUsers.as_view()),
-    #Login
-        path('login/', auth.CustomAuthToken.as_view()),
-    #Logout
-        path('logout/', auth.Logout.as_view())
+    # ── Admin ─────────────────────────────────────────────────────────────────
+    path('django-admin/', admin.site.urls),
+
+    # ── Usuarios ──────────────────────────────────────────────────────────────
+    path('registro/', RegistroView.as_view()),
+
+    # ── Autenticación ─────────────────────────────────────────────────────────
+    path('login/',  LoginView.as_view()),
+    path('logout/', LogoutView.as_view()),
+
+    # ── Fotografías (subida y gestión) ────────────────────────────────────────
+    path('fotos/',               FotografiaListCreateView.as_view()),  # GET / POST
+    path('fotos/<int:foto_id>/', FotografiaDetailView.as_view()),      # GET / DELETE
+
+    # ── 5 fotos aleatorias para el mapa (público) ─────────────────────────────
+    # GET /fotos/mapa/
+    # Devuelve 5 fotografías al azar para los marcadores del mapa de Puebla.
+    path('fotos/mapa/', FotografiasMapaView.as_view()),
+
+    # ── Mapa de Especies Descubiertas con coordenadas reales (público) ─────────
+    path('especies-mapa/', EspeciesMapaListView.as_view()),
+
+    # ── Ranking de Colaboradores (público) ────────────────────────────────────
+    path('ranking/', RankingColaboradoresView.as_view()),
 ]
 
 if settings.DEBUG:
